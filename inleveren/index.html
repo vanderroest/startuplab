@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inleverpunt · Ondernemerslijn jaar 1</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Inleverpunt ondernemerslijn</h1>
+  <p>Lever hier je drukwerk in. De docent print alles in één keer.</p>
+</div></header>
+<main>
+<form id="form" class="kaart" novalidate>
+  <h2>1. Wat lever je in?</h2>
+  <div class="keuzes">
+    <label><input type="radio" name="onderdeel" value="taartenactie" checked>Taartenactie<span>Poster, flyer, prijsbordje of ander materiaal voor de open dag</span></label>
+    <label><input type="radio" name="onderdeel" value="consumentengids">Consumentengids<span>De gidspagina van jullie onderzoek</span></label>
+  </div>
+
+  <h2 style="margin-top:22px">2. Wie zijn jullie?</h2>
+  <div class="rij">
+    <div><label for="klas">Klas</label><select id="klas" required></select></div>
+    <div><label for="groep">Groepsnummer</label><input id="groep" type="text" inputmode="numeric" maxlength="20" placeholder="bijv. 4" required></div>
+  </div>
+  <label for="namen">Namen van alle groepsleden</label>
+  <input id="namen" type="text" maxlength="300" placeholder="bijv. Sara, Daan, Noor" required>
+
+  <div id="taartVelden">
+    <div class="rij">
+      <div><label for="soort">Wat voor materiaal?</label><select id="soort"></select></div>
+      <div><label for="aantal">Hoe vaak printen? <span class="hint">(per bestand)</span></label><input id="aantal" type="number" min="1" max="20" value="1"></div>
+    </div>
+  </div>
+
+  <h2 style="margin-top:22px">3. Je bestand</h2>
+  <p class="tip"><strong>Alleen PDF, JPG of PNG</strong> (max. 15 MB per bestand).<br>
+  Canva: <em>Delen → Downloaden → PDF Afdrukken</em>. Word of PowerPoint: <em>Bestand → Opslaan als → PDF</em>.<br>
+  Controleer vóór het inleveren: staat alles erop, is alles goed gespeld en is het formaat A4?</p>
+  <div id="drop" class="drop" tabindex="0">Klik hier of sleep je bestand(en) hierheen</div>
+  <input id="bestand" type="file" accept="application/pdf,image/png,image/jpeg" multiple class="verborgen">
+  <ul id="lijst" class="bestanden"></ul>
+
+  <button id="verstuur" type="submit" class="groot">Inleveren</button>
+  <div id="melding" class="melding"></div>
+</form>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+const sb = supabase.createClient(CONFIG.url, CONFIG.key);
+const $ = (id) => document.getElementById(id);
+CONFIG.klassen.forEach(k => $('klas').add(new Option(k, k)));
+$('klas').insertBefore(new Option('Kies je klas', ''), $('klas').firstChild); $('klas').value = '';
+CONFIG.soortenTaart.forEach(s => $('soort').add(new Option(s, s)));
+
+const MAX = 15 * 1024 * 1024, TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
+let gekozen = [];
+const onderdeel = () => document.querySelector('input[name=onderdeel]:checked').value;
+document.querySelectorAll('input[name=onderdeel]').forEach(r => r.addEventListener('change', () => {
+  $('taartVelden').classList.toggle('verborgen', onderdeel() !== 'taartenactie');
+}));
+
+function toon(files) {
+  gekozen = [...files];
+  $('lijst').innerHTML = '';
+  gekozen.forEach(f => {
+    const li = document.createElement('li');
+    const fout = !TYPES.includes(f.type) ? 'geen PDF/JPG/PNG' : f.size > MAX ? 'te groot' : '';
+    li.className = fout ? 'fout' : '';
+    li.textContent = f.name;
+    const s = document.createElement('span'); s.textContent = fout || (f.size / 1048576).toFixed(1) + ' MB';
+    li.append(s); $('lijst').append(li);
+  });
+}
+$('drop').onclick = () => $('bestand').click();
+$('drop').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('bestand').click(); } };
+$('bestand').onchange = (e) => toon(e.target.files);
+['dragover', 'dragenter'].forEach(t => $('drop').addEventListener(t, e => { e.preventDefault(); $('drop').classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => $('drop').addEventListener(t, e => { e.preventDefault(); $('drop').classList.remove('over'); }));
+$('drop').addEventListener('drop', e => toon(e.dataTransfer.files));
+
+function melding(tekst, soort) { const m = $('melding'); m.className = 'melding ' + soort; m.innerHTML = tekst; }
+
+$('form').onsubmit = async (e) => {
+  e.preventDefault();
+  const klas = $('klas').value, groep = $('groep').value.trim(), namen = $('namen').value.trim();
+  if (!klas || !groep || !namen) return melding('Vul je klas, groepsnummer en namen in.', 'fout');
+  if (!gekozen.length) return melding('Kies eerst een bestand.', 'fout');
+  if (gekozen.some(f => !TYPES.includes(f.type) || f.size > MAX)) return melding('Eén of meer bestanden zijn geen PDF/JPG/PNG of zijn te groot.', 'fout');
+  const od = onderdeel();
+  const soort = od === 'taartenactie' ? $('soort').value : 'Gidspagina';
+  const aantal = od === 'taartenactie' ? Math.min(20, Math.max(1, parseInt($('aantal').value) || 1)) : 1;
+  $('verstuur').disabled = true; melding('Bezig met uploaden…', 'info');
+  let gelukt = 0;
+  for (const f of gekozen) {
+    const ext = f.type === 'application/pdf' ? 'pdf' : f.type === 'image/png' ? 'png' : 'jpg';
+    const pad = `${od}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
+    const up = await sb.storage.from('inleveren').upload(pad, f, { contentType: f.type, upsert: false });
+    if (up.error) { melding(`Uploaden van “${f.name}” is mislukt. Probeer het opnieuw of meld het bij je docent.`, 'fout'); break; }
+    const ins = await sb.from('il_inleveringen').insert({ onderdeel: od, klas, groep, namen, soort, bestandsnaam: f.name.slice(0, 200), pad, aantal_prints: aantal });
+    if (ins.error) { melding(`Opslaan van “${f.name}” is mislukt. Probeer het opnieuw.`, 'fout'); break; }
+    gelukt++;
+  }
+  $('verstuur').disabled = false;
+  if (gelukt === gekozen.length) {
+    melding(`<strong>Gelukt!</strong> ${gelukt} bestand${gelukt > 1 ? 'en' : ''} ingeleverd voor groep ${groep} (${klas}). Wil je iets verbeteren? Lever de nieuwe versie gewoon opnieuw in en zeg het tegen je docent.`, 'ok');
+    gekozen = []; $('lijst').innerHTML = ''; $('bestand').value = '';
+  }
+};
+</script>
+</body>
+</html>

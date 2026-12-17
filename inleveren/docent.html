@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Inleverpunt · docent</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Inleverpunt · docentoverzicht</h1>
+  <p>Alles wat leerlingen hebben ingeleverd, in één keer te printen.</p>
+</div></header>
+<main>
+<section id="login" class="kaart">
+  <h2 id="loginTitel">Docentcode</h2>
+  <p id="loginUitleg" class="hint"></p>
+  <label for="code">Code</label>
+  <input id="code" type="password" autocomplete="current-password">
+  <div class="knoppen"><button id="loginKnop">Openen</button></div>
+  <div id="loginMelding" class="melding"></div>
+</section>
+
+<section id="overzicht" class="kaart verborgen">
+  <div class="balk">
+    <div><label for="fOnderdeel">Onderdeel</label>
+      <select id="fOnderdeel"><option value="taartenactie">Taartenactie</option><option value="consumentengids">Consumentengids</option><option value="">Alles</option></select></div>
+    <div><label for="fKlas">Klas</label><select id="fKlas"><option value="">Alle klassen</option></select></div>
+    <div><label for="fStatus">Status</label>
+      <select id="fStatus"><option value="nee">Nog niet geprint</option><option value="">Alles</option><option value="ja">Al geprint</option></select></div>
+    <div style="flex:0 0 auto"><button class="tweede" id="ververs">Vernieuwen</button></div>
+  </div>
+  <p id="telling" class="hint"></p>
+  <div style="max-height:55vh;overflow:auto;border:1px solid var(--rand);border-radius:8px">
+  <table>
+    <thead><tr><th><input type="checkbox" id="alles" checked title="Alles (de)selecteren"></th><th>Klas</th><th>Groep</th><th>Soort</th><th>×</th><th>Bestand</th><th>Ingeleverd</th><th>Geprint</th></tr></thead>
+    <tbody id="rijen"></tbody>
+  </table>
+  </div>
+  <label style="font-weight:400"><input type="checkbox" id="stempel"> Klas en groep klein onderaan elke pagina zetten (handig bij het uitdelen)</label>
+  <div class="knoppen">
+    <button id="pdf">Maak één PDF van de selectie</button>
+    <button id="markeer" class="tweede">Markeer selectie als geprint</button>
+    <button id="ontmarkeer" class="tweede">Markeer als niet geprint</button>
+    <button id="verwijder" class="gevaar">Verwijder selectie</button>
+  </div>
+  <div id="melding" class="melding"></div>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="config.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+let code = sessionStorage.getItem('il_code') || '';
+let ingesteld = true, alleRijen = [];
+
+async function api(actie, extra = {}) {
+  const r = await fetch(CONFIG.functie, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CONFIG.key }, body: JSON.stringify({ actie, code, ...extra }) });
+  const d = await r.json().catch(() => ({ fout: 'Geen verbinding' }));
+  if (!r.ok || d.fout) throw new Error(d.fout || 'Er ging iets mis');
+  return d;
+}
+function melding(el, tekst, soort) { $(el).className = 'melding ' + soort; $(el).innerHTML = tekst; }
+
+CONFIG.klassen.forEach(k => $('fKlas').add(new Option(k, k)));
+
+(async () => {
+  try {
+    ingesteld = (await api('status')).ingesteld;
+    if (!ingesteld) {
+      $('loginTitel').textContent = 'Kies een docentcode';
+      $('loginUitleg').textContent = 'Eerste keer: kies een code van minstens 6 tekens. Deel deze alleen met collega’s. Wijzigen kan later alleen via Supabase.';
+      $('loginKnop').textContent = 'Code instellen';
+    } else if (code) { await laad(); }
+  } catch (e) { melding('loginMelding', e.message, 'fout'); }
+})();
+
+$('loginKnop').onclick = async () => {
+  code = $('code').value;
+  try {
+    if (!ingesteld) { await api('instellen'); ingesteld = true; }
+    await laad();
+  } catch (e) { melding('loginMelding', e.message, 'fout'); }
+};
+$('code').onkeydown = (e) => { if (e.key === 'Enter') $('loginKnop').click(); };
+
+async function laad() {
+  const d = await api('lijst');
+  sessionStorage.setItem('il_code', code);
+  alleRijen = d.rijen;
+  $('login').classList.add('verborgen'); $('overzicht').classList.remove('verborgen');
+  teken();
+}
+const zichtbaar = () => alleRijen.filter(r =>
+  (!$('fOnderdeel').value || r.onderdeel === $('fOnderdeel').value) &&
+  (!$('fKlas').value || r.klas === $('fKlas').value) &&
+  (!$('fStatus').value || (r.geprint ? 'ja' : 'nee') === $('fStatus').value))
+  .sort((a, b) => a.klas.localeCompare(b.klas) || a.groep.localeCompare(b.groep, 'nl', { numeric: true }) || a.soort.localeCompare(b.soort) || a.created_at.localeCompare(b.created_at));
+
+function teken() {
+  const rijen = zichtbaar();
+  $('rijen').innerHTML = '';
+  rijen.forEach(r => {
+    const tr = document.createElement('tr'); if (r.geprint) tr.className = 'geprint';
+    const cel = (t) => { const td = document.createElement('td'); td.textContent = t; tr.append(td); return td; };
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = $('alles').checked; cb.dataset.id = r.id;
+    const td0 = document.createElement('td'); td0.append(cb); tr.append(td0);
+    cel(r.klas); cel(r.groep); cel(r.soort); cel(r.aantal_prints);
+    const tdB = cel(''); const a = document.createElement('a'); a.href = r.url || '#'; a.target = '_blank'; a.textContent = r.bestandsnaam; tdB.append(a);
+    const n = document.createElement('div'); n.className = 'hint'; n.textContent = r.namen; tdB.append(n);
+    cel(new Date(r.created_at).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
+    const tdG = cel(''); tdG.innerHTML = r.geprint ? '<span class="badge ja">ja</span>' : '<span class="badge nee">nee</span>';
+    $('rijen').append(tr);
+  });
+  const pag = rijen.reduce((s, r) => s + r.aantal_prints, 0);
+  $('telling').textContent = `${rijen.length} inlevering(en) in deze weergave · ${pag} exemplaar/exemplaren.`;
+}
+const geselecteerd = () => [...document.querySelectorAll('#rijen input[type=checkbox]:checked')].map(c => alleRijen.find(r => r.id === c.dataset.id));
+['fOnderdeel', 'fKlas', 'fStatus'].forEach(id => $(id).onchange = teken);
+$('alles').onchange = () => document.querySelectorAll('#rijen input[type=checkbox]').forEach(c => c.checked = $('alles').checked);
+$('ververs').onclick = () => laad().catch(e => melding('melding', e.message, 'fout'));
+
+$('pdf').onclick = async () => {
+  const sel = zichtbaar().filter(r => geselecteerd().includes(r));
+  if (!sel.length) return melding('melding', 'Selecteer eerst iets.', 'fout');
+  $('pdf').disabled = true;
+  const { PDFDocument, rgb, StandardFonts } = PDFLib;
+  const uit = await PDFDocument.create(); const font = await uit.embedFont(StandardFonts.Helvetica);
+  const A4 = [595.28, 841.89]; const mislukt = [];
+  for (let i = 0; i < sel.length; i++) {
+    const r = sel[i];
+    melding('melding', `Bezig: ${i + 1} van ${sel.length} (${r.klas}, groep ${r.groep})…`, 'info');
+    try {
+      const buf = await (await fetch(r.url)).arrayBuffer();
+      let paginas = [];
+      if (r.pad.endsWith('.pdf')) {
+        const src = await PDFDocument.load(buf, { ignoreEncryption: true });
+        for (let k = 0; k < r.aantal_prints; k++) paginas.push(...await uit.copyPages(src, src.getPageIndices()));
+        paginas.forEach(p => uit.addPage(p));
+      } else {
+        const img = r.pad.endsWith('.png') ? await uit.embedPng(buf) : await uit.embedJpg(buf);
+        const liggend = img.width > img.height; const [W, H] = liggend ? [A4[1], A4[0]] : A4;
+        const s = Math.min((W - 36) / img.width, (H - 36) / img.height);
+        for (let k = 0; k < r.aantal_prints; k++) {
+          const p = uit.addPage([W, H]);
+          p.drawImage(img, { x: (W - img.width * s) / 2, y: (H - img.height * s) / 2, width: img.width * s, height: img.height * s });
+          paginas.push(p);
+        }
+      }
+      if ($('stempel').checked) paginas.forEach(p => p.drawText(`${r.klas} · groep ${r.groep} · ${r.soort}`, { x: 10, y: 6, size: 7, font, color: rgb(0.45, 0.45, 0.45) }));
+    } catch (e) { mislukt.push(`${r.klas} groep ${r.groep} (${r.bestandsnaam})`); }
+  }
+  const blob = new Blob([await uit.save()], { type: 'application/pdf' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `inleverpunt-${new Date().toISOString().slice(0, 10)}.pdf`; a.click();
+  $('pdf').disabled = false;
+  melding('melding', `PDF gemaakt met ${uit.getPageCount()} pagina's.` + (mislukt.length ? `<br>Niet gelukt (open deze los): ${mislukt.join('; ')}` : '') + '<br>Na het printen: klik op “Markeer selectie als geprint”.', mislukt.length ? 'info' : 'ok');
+};
+async function actie(naam, extra, tekst) {
+  const sel = geselecteerd(); if (!sel.length) return melding('melding', 'Selecteer eerst iets.', 'fout');
+  if (naam === 'verwijder' && !confirm(`${sel.length} inlevering(en) definitief verwijderen? Dit kan niet ongedaan worden gemaakt.`)) return;
+  try { await api(naam, { ids: sel.map(r => r.id), ...extra }); await laad(); melding('melding', tekst, 'ok'); }
+  catch (e) { melding('melding', e.message, 'fout'); }
+}
+$('markeer').onclick = () => actie('markeer', { geprint: true }, 'Gemarkeerd als geprint.');
+$('ontmarkeer').onclick = () => actie('markeer', { geprint: false }, 'Gemarkeerd als niet geprint.');
+$('verwijder').onclick = () => actie('verwijder', {}, 'Verwijderd.');
+</script>
+</body>
+</html>
