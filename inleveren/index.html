@@ -16,7 +16,7 @@
 <form id="form" class="kaart" novalidate>
   <h2>1. Wat lever je in?</h2>
   <div class="keuzes">
-    <label><input type="radio" name="onderdeel" value="taartenactie" checked>Taartenactie<span>Poster, flyer, prijsbordje of ander materiaal voor de open dag</span></label>
+    <label><input type="radio" name="onderdeel" value="taartenactie" checked>Taartenactie<span>De flyer voor de open dag</span></label>
     <label><input type="radio" name="onderdeel" value="consumentengids">Consumentengids<span>De gidspagina van jullie onderzoek</span></label>
   </div>
 
@@ -48,7 +48,7 @@
 </form>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=4"></script>
+<script src="config.js?v=5"></script>
 <script>
 const sb = supabase.createClient(CONFIG.url, CONFIG.key);
 const $ = (id) => document.getElementById(id);
