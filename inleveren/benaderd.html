@@ -86,7 +86,7 @@ textarea{width:100%;padding:10px 12px;border:1px solid var(--rand);border-radius
 <script>
 const sb = supabase.createClient(CONFIG.url, CONFIG.key);
 const $ = (id) => document.getElementById(id);
-CONFIG.klassen.forEach(k => $('klas').add(new Option(k, k)));
+CONFIG.klassenTaart.forEach(k => $('klas').add(new Option(k, k)));
 let alle = [], docent = false, open = null;
 const norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/albert heijn/g, 'ah').replace(/[^a-z0-9]/g, '');
 const lijkt = (a, b) => { a = norm(a); b = norm(b); return a.length > 1 && b.length > 1 && (a.includes(b) || b.includes(a)); };

@@ -63,7 +63,7 @@ async function api(actie, extra = {}) {
 }
 function melding(el, tekst, soort) { $(el).className = 'melding ' + soort; $(el).innerHTML = tekst; }
 
-CONFIG.klassen.forEach(k => $('fKlas').add(new Option(k, k)));
+[...CONFIG.klassen, ...CONFIG.klassenTaart].forEach(k => $('fKlas').add(new Option(k, k)));
 
 (async () => {
   try {

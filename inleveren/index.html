@@ -52,8 +52,11 @@
 <script>
 const sb = supabase.createClient(CONFIG.url, CONFIG.key);
 const $ = (id) => document.getElementById(id);
-CONFIG.klassen.forEach(k => $('klas').add(new Option(k, k)));
-$('klas').insertBefore(new Option('Kies je klas', ''), $('klas').firstChild); $('klas').value = '';
+function vulKlassen() {
+  const lijst = onderdeel() === 'taartenactie' ? CONFIG.klassenTaart : CONFIG.klassen;
+  $('klas').innerHTML = ''; $('klas').add(new Option('Kies je klas', ''));
+  lijst.forEach(k => $('klas').add(new Option(k, k)));
+}
 CONFIG.soortenTaart.forEach(s => $('soort').add(new Option(s, s)));
 
 const MAX = 15 * 1024 * 1024, TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
@@ -61,7 +64,9 @@ let gekozen = [];
 const onderdeel = () => document.querySelector('input[name=onderdeel]:checked').value;
 document.querySelectorAll('input[name=onderdeel]').forEach(r => r.addEventListener('change', () => {
   $('taartVelden').classList.toggle('verborgen', onderdeel() !== 'taartenactie');
+  vulKlassen();
 }));
+vulKlassen();
 
 function toon(files) {
   gekozen = [...files];
