@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Benaderde bedrijven · Taartenactie</title>
+<link rel="stylesheet" href="style.css">
+<style>
+.stats{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.stat{flex:1 1 160px;background:#fff;border:1px solid var(--rand);border-radius:12px;padding:14px 16px}
+.stat b{display:block;font-size:1.8rem;color:var(--teal)}
+.zoekuitslag{margin-top:10px;padding:12px 14px;border-radius:8px;display:none}
+.zoekuitslag.vrij{display:block;background:#e3f6e8;color:#14532d}
+.zoekuitslag.bezet{display:block;background:#fde8e8;color:#7f1d1d}
+.badge.wacht{background:#fff4e5;color:#7a4510}.badge.ja{background:#e3f6e8;color:#14532d}.badge.nee{background:#fde8e8;color:#7f1d1d}
+td .klein{font-size:.85rem;color:var(--grijs)}
+button.mini{padding:5px 10px;font-size:.85rem}
+.bewerk{background:var(--teal-l);padding:10px;border-radius:8px;margin-top:6px}
+.bewerk select,.bewerk input{margin-bottom:6px}
+textarea{width:100%;padding:10px 12px;border:1px solid var(--rand);border-radius:8px;font:inherit}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Welke bedrijven zijn al benaderd?</h1>
+  <p>Taartenactie voor Free a Girl · kijk eerst hier, dan bellen we niemand dubbel.</p>
+</div></header>
+<main>
+<div class="stats">
+  <div class="stat"><b id="sBenaderd">0</b>bedrijven benaderd</div>
+  <div class="stat"><b id="sJa">0</b>bedrijven doneren</div>
+  <div class="stat"><b id="sTaarten">0</b>taarten toegezegd</div>
+</div>
+
+<section class="kaart">
+  <h2>1. Zoek eerst of het bedrijf al benaderd is</h2>
+  <input id="zoek" type="text" placeholder="Typ de naam van het bedrijf, bijv. Albert Heijn of Bakkerij De Boer">
+  <div id="zoekuitslag" class="zoekuitslag"></div>
+</section>
+
+<form id="form" class="kaart" novalidate>
+  <h2>2. Heb je een bedrijf benaderd? Zet het erbij</h2>
+  <div class="rij">
+    <div><label for="bedrijf">Naam van het bedrijf</label><input id="bedrijf" type="text" maxlength="80" placeholder="bijv. Albert Heijn" required></div>
+    <div><label for="plaats">Straat of plaats <span class="hint">(welke vestiging)</span></label><input id="plaats" type="text" maxlength="60" placeholder="bijv. Schoterweg, Haarlem"></div>
+  </div>
+  <div class="rij">
+    <div><label for="soort">Soort bedrijf</label><select id="soort"><option>Supermarkt</option><option>Bakker</option><option>Restaurant of café</option><option>Ander bedrijf</option></select></div>
+    <div><label for="manier">Hoe benaderd?</label><select id="manier"><option>Gebeld</option><option>Gemaild</option><option>Langs geweest</option></select></div>
+  </div>
+  <div class="rij">
+    <div><label for="klas">Klas</label><select id="klas"></select></div>
+    <div><label for="namen">Namen van jullie duo</label><input id="namen" type="text" maxlength="120" placeholder="bijv. Sara en Daan" required></div>
+  </div>
+  <div class="rij">
+    <div><label for="uitkomst">Uitkomst</label><select id="uitkomst"><option>Wacht op antwoord</option><option>Ja, doneert</option><option>Nee</option></select></div>
+    <div><label for="taarten">Aantal taarten toegezegd</label><input id="taarten" type="number" min="0" max="50" value="0"></div>
+  </div>
+  <label for="notitie">Notitie <span class="hint">(bijv. "terugbellen op dinsdag" of "logo gevraagd")</span></label>
+  <input id="notitie" type="text" maxlength="200">
+  <button type="submit" class="groot">Toevoegen aan de lijst</button>
+  <div id="melding" class="melding"></div>
+</form>
+
+<section class="kaart">
+  <h2>3. Alle benaderde bedrijven</h2>
+  <p class="hint">Antwoord gekregen? Klik bij jullie bedrijf op <em>Bijwerken</em>. De lijst ververst vanzelf.</p>
+  <div style="overflow:auto;border:1px solid var(--rand);border-radius:8px">
+  <table>
+    <thead><tr><th class="docentkol verborgen"></th><th>Bedrijf</th><th>Door</th><th>Hoe</th><th>Uitkomst</th><th>Taarten</th><th></th></tr></thead>
+    <tbody id="rijen"></tbody>
+  </table>
+  </div>
+  <details style="margin-top:16px">
+    <summary class="hint">Docent: regels verwijderen</summary>
+    <div class="rij" style="margin-top:10px">
+      <div><input id="code" type="password" placeholder="Docentcode"></div>
+      <div style="flex:0 0 auto"><button id="docentAan" class="tweede" type="button">Selecteren</button> <button id="docentWeg" class="gevaar" type="button" disabled>Verwijder geselecteerde</button></div>
+    </div>
+    <div id="docMelding" class="melding"></div>
+  </details>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+const sb = supabase.createClient(CONFIG.url, CONFIG.key);
+const $ = (id) => document.getElementById(id);
+CONFIG.klassen.forEach(k => $('klas').add(new Option(k, k)));
+let alle = [], docent = false, open = null;
+const norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/albert heijn/g, 'ah').replace(/[^a-z0-9]/g, '');
+const lijkt = (a, b) => { a = norm(a); b = norm(b); return a.length > 1 && b.length > 1 && (a.includes(b) || b.includes(a)); };
+function melding(el, tekst, soort) { $(el).className = 'melding ' + soort; $(el).textContent = tekst; }
+
+async function laad() {
+  const { data, error } = await sb.from('il_benaderd').select('*').order('bedrijf');
+  if (error) return melding('melding', 'Lijst laden mislukt. Ververs de pagina.', 'fout');
+  alle = data; teken(); zoek();
+}
+function teken() {
+  $('sBenaderd').textContent = alle.length;
+  $('sJa').textContent = alle.filter(r => r.uitkomst === 'Ja, doneert').length;
+  $('sTaarten').textContent = alle.reduce((s, r) => s + (r.uitkomst === 'Ja, doneert' ? r.taarten : 0), 0);
+  const q = $('zoek').value.trim();
+  const rijen = q ? alle.filter(r => lijkt(r.bedrijf, q) || lijkt(r.plaats, q)) : alle;
+  const tb = $('rijen'); tb.innerHTML = '';
+  if (!rijen.length) { const tr = tb.insertRow(); const td = tr.insertCell(); td.colSpan = 7; td.className = 'hint'; td.textContent = q ? 'Geen bedrijf gevonden met deze naam.' : 'Nog geen bedrijven benaderd.'; }
+  rijen.forEach(r => {
+    const tr = tb.insertRow();
+    const tdc = tr.insertCell(); tdc.className = 'docentkol' + (docent ? '' : ' verborgen');
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.dataset.id = r.id; tdc.append(cb);
+    const t1 = tr.insertCell(); const b = document.createElement('strong'); b.textContent = r.bedrijf; t1.append(b);
+    const k1 = document.createElement('div'); k1.className = 'klein'; k1.textContent = [r.plaats, r.soort].filter(Boolean).join(' · '); t1.append(k1);
+    const t2 = tr.insertCell(); t2.textContent = r.namen; const k2 = document.createElement('div'); k2.className = 'klein'; k2.textContent = r.klas; t2.append(k2);
+    const t3 = tr.insertCell(); t3.textContent = r.manier; const k3 = document.createElement('div'); k3.className = 'klein'; k3.textContent = new Date(r.created_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }); t3.append(k3);
+    const t4 = tr.insertCell(); const bd = document.createElement('span'); bd.className = 'badge ' + (r.uitkomst === 'Ja, doneert' ? 'ja' : r.uitkomst === 'Nee' ? 'nee' : 'wacht'); bd.textContent = r.uitkomst; t4.append(bd);
+    if (r.notitie) { const n = document.createElement('div'); n.className = 'klein'; n.textContent = r.notitie; t4.append(n); }
+    const t5 = tr.insertCell(); t5.textContent = r.uitkomst === 'Ja, doneert' ? r.taarten : '–';
+    const t6 = tr.insertCell(); const knop = document.createElement('button'); knop.className = 'tweede mini'; knop.type = 'button'; knop.textContent = 'Bijwerken'; knop.onclick = () => { open = open === r.id ? null : r.id; teken(); }; t6.append(knop);
+    if (open === r.id) {
+      const tr2 = tb.insertRow(); const td = tr2.insertCell(); td.colSpan = 7;
+      const box = document.createElement('div'); box.className = 'bewerk';
+      const s = document.createElement('select'); ['Wacht op antwoord', 'Ja, doneert', 'Nee'].forEach(o => s.add(new Option(o, o))); s.value = r.uitkomst;
+      const n = document.createElement('input'); n.type = 'number'; n.min = 0; n.max = 50; n.value = r.taarten;
+      const nt = document.createElement('input'); nt.type = 'text'; nt.maxLength = 200; nt.value = r.notitie; nt.placeholder = 'Notitie';
+      const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'mini'; ok.textContent = 'Opslaan';
+      ok.onclick = async () => {
+        const { error } = await sb.rpc('il_benaderd_uitkomst', { p_id: r.id, p_uitkomst: s.value, p_taarten: parseInt(n.value) || 0, p_notitie: nt.value });
+        if (error) return alert('Opslaan mislukt, probeer het opnieuw.');
+        open = null; laad();
+      };
+      const l1 = document.createElement('label'); l1.textContent = 'Uitkomst'; const l2 = document.createElement('label'); l2.textContent = 'Aantal taarten toegezegd';
+      box.append(l1, s, l2, n, nt, ok); td.append(box);
+    }
+  });
+}
+function zoek() {
+  const q = $('zoek').value.trim(); const z = $('zoekuitslag');
+  if (q.length < 2) { z.className = 'zoekuitslag'; teken(); return; }
+  const hits = alle.filter(r => lijkt(r.bedrijf, q));
+  if (!hits.length) { z.className = 'zoekuitslag vrij'; z.textContent = `“${q}” is nog niet benaderd. Jullie mogen dit bedrijf bellen of mailen. Zet het daarna hieronder op de lijst.`; }
+  else { z.className = 'zoekuitslag bezet'; z.textContent = `Let op: al benaderd: ` + hits.map(r => `${r.bedrijf}${r.plaats ? ' (' + r.plaats + ')' : ''} door ${r.namen}, ${r.klas}`).join('; ') + '. Kies een ander bedrijf of een andere vestiging.'; }
+  teken();
+}
+$('zoek').addEventListener('input', zoek);
+
+$('form').onsubmit = async (e) => {
+  e.preventDefault();
+  const rij = { bedrijf: $('bedrijf').value.trim(), plaats: $('plaats').value.trim(), soort: $('soort').value, manier: $('manier').value, klas: $('klas').value, namen: $('namen').value.trim(), uitkomst: $('uitkomst').value, taarten: Math.max(0, Math.min(50, parseInt($('taarten').value) || 0)), notitie: $('notitie').value.trim() };
+  if (rij.bedrijf.length < 2 || !rij.namen) return melding('melding', 'Vul de naam van het bedrijf en jullie namen in.', 'fout');
+  const dubbel = alle.filter(r => lijkt(r.bedrijf, rij.bedrijf) && (!r.plaats || !rij.plaats || lijkt(r.plaats, rij.plaats)));
+  if (dubbel.length && !confirm(`${dubbel[0].bedrijf}${dubbel[0].plaats ? ' (' + dubbel[0].plaats + ')' : ''} staat al op de lijst (door ${dubbel[0].namen}). Weet je zeker dat het een ander bedrijf of een andere vestiging is?`)) return;
+  const { error } = await sb.from('il_benaderd').insert(rij);
+  if (error) return melding('melding', 'Opslaan mislukt. Controleer of alles is ingevuld en probeer het opnieuw.', 'fout');
+  melding('melding', 'Toegevoegd! Krijg je later antwoord, klik dan in de lijst op Bijwerken.', 'ok');
+  ['bedrijf', 'plaats', 'notitie'].forEach(id => $(id).value = ''); $('taarten').value = 0; $('uitkomst').value = 'Wacht op antwoord';
+  laad();
+};
+
+$('docentAan').onclick = () => { docent = !docent; $('docentWeg').disabled = !docent; document.querySelectorAll('.docentkol').forEach(el => el.classList.toggle('verborgen', !docent)); };
+$('docentWeg').onclick = async () => {
+  const ids = [...document.querySelectorAll('#rijen input[type=checkbox]:checked')].map(c => c.dataset.id);
+  if (!ids.length) return melding('docMelding', 'Selecteer eerst regels.', 'fout');
+  if (!confirm(`${ids.length} regel(s) definitief verwijderen?`)) return;
+  const r = await fetch(CONFIG.functie, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CONFIG.key }, body: JSON.stringify({ actie: 'benaderd_verwijder', code: $('code').value, ids }) });
+  const d = await r.json().catch(() => ({ fout: 'Geen verbinding' }));
+  if (!r.ok || d.fout) return melding('docMelding', d.fout || 'Mislukt', 'fout');
+  melding('docMelding', 'Verwijderd.', 'ok'); laad();
+};
+
+laad(); setInterval(() => { if (open === null) laad(); }, 20000);
+</script>
+</body>
+</html>
